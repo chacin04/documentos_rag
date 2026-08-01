@@ -1,0 +1,10 @@
+services:
+  app:
+    build: .
+    network_mode: host
+    env_file:
+      - .env
+    volumes:
+      - ./data/chroma:/app/data/chroma
+      - ./uploads:/app/uploads
+    restart: unless-stopped

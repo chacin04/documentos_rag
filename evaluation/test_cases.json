@@ -1,0 +1,37 @@
+[
+  {
+    "id": 1,
+    "question": "What is the main topic of the uploaded document?",
+    "expected_keywords": [],
+    "description": "Simple factual question about document content",
+    "category": "factual"
+  },
+  {
+    "id": 2,
+    "question": "Can you summarize the key points mentioned in the document?",
+    "expected_keywords": [],
+    "description": "Summary question requiring multi-chunk retrieval",
+    "category": "summary"
+  },
+  {
+    "id": 3,
+    "question": "What specific data or numbers are mentioned in the document?",
+    "expected_keywords": [],
+    "description": "Question requiring specific citation from document",
+    "category": "specific"
+  },
+  {
+    "id": 4,
+    "question": "What is the capital of France?",
+    "expected_answer": "I don't have enough information",
+    "description": "Question with no answer in documents (should indicate insufficient info)",
+    "category": "unanswerable"
+  },
+  {
+    "id": 5,
+    "question": "What conclusions or recommendations are provided in the document?",
+    "expected_keywords": [],
+    "description": "Analytical question requiring understanding of document structure",
+    "category": "analytical"
+  }
+]
