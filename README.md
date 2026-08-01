@@ -11,6 +11,7 @@ Microservicio de Asistente Documental con RAG (Retrieval-Augmented Generation) q
 - **Evaluación automatizada**: Métricas de relevancia del retrieval
 - **Streaming**: Respuestas en streaming para mejor UX
 - **Rate limiting**: Protección básica contra abuso
+- **Logs descriptivos**: Información detallada del contexto RAG en consola
 
 ## Arquitectura
 
@@ -56,7 +57,7 @@ Microservicio de Asistente Documental con RAG (Retrieval-Augmented Generation) q
 - Python 3.11+
 - [uv](https://github.com/astral-sh/uv) package manager
 - (Opcional) API keys de OpenAI y/o Anthropic
-- (Opcional) Servidor LLM local (Ollama, vLLM, etc.)
+- (Opcional) Servidor LLM local (Ollama, vLLM, LM Studio, etc.)
 
 ## Instalación
 
@@ -82,45 +83,74 @@ uv run fastapi dev app/main.py
 ```bash
 # Copiar variables de entorno
 cp .env.example .env
-# Editar .env con tus API keys (opcional)
+# Editar .env con tus configuraciones
 
 # Levantar con docker-compose
-docker compose up --build
+docker compose up --build -d
 
-# O solo docker
-docker build -t document-assistant .
-docker run -p 8000:8000 --env-file .env document-assistant
+# Ver logs en tiempo real
+docker compose logs -f
 ```
 
 ## Configuración
 
 ### Variables de Entorno
 
+El archivo `.env` contiene todas las configuraciones. Docker Compose lo lee automáticamente.
+
 ```env
-# LLM Providers (todos opcionales, al menos uno requerido)
-OPENAI_API_KEY=sk-...
+# OpenAI (opcional)
+OPENAI_API_KEY=
 OPENAI_BASE_URL=https://api.openai.com/v1
 OPENAI_MODEL=gpt-4o
 
-ANTHROPIC_API_KEY=sk-ant-...
+# Anthropic (opcional)
+ANTHROPIC_API_KEY=
 ANTHROPIC_MODEL=claude-3-5-sonnet-20241022
 
+# Local LLM (Ollama, vLLM, LM Studio, etc.)
 LOCAL_LLM_BASE_URL=http://localhost:11434/v1
-LOCAL_LLM_MODEL=llama3
+LOCAL_LLM_MODEL=nvidia/nemotron-3-nano-4b
 LOCAL_LLM_API_KEY=not-needed
 
-# Prioridad de proveedores (fallback order)
+# Prioridad de proveedores (comma-separated)
 LLM_PROVIDER_PRIORITY=local,openai,anthropic
 
-# Embeddings (OpenAI → local fallback)
+# Embeddings
 EMBEDDING_MODEL_OPENAI=text-embedding-3-small
 EMBEDDING_MODEL_LOCAL=all-MiniLM-L6-v2
 
-# RAG Configuration
+# Vector Store
+CHROMA_PERSIST_DIR=/app/data/chroma
+
+# RAG
 CHUNK_SIZE=500
 CHUNK_OVERLAP=50
-RETRIEVAL_TOP_K=5
+RETRIEVAL_TOP_K=2
+
+# LLM
+LLM_TIMEOUT_SECONDS=30
+LLM_MAX_RETRIES=3
+LLM_TEMPERATURE=0.1
+
+# App
+APP_ENV=production
+LOG_LEVEL=INFO
+MAX_UPLOAD_SIZE_MB=50
+RATE_LIMIT_REQUESTS_PER_MINUTE=100
 ```
+
+### Usar con LM Studio (local)
+
+1. Descargar e instalar [LM Studio](https://lmstudio.ai/)
+2. Descargar un modelo (ej: `nvidia/nemotron-3-nano-4b`)
+3. Iniciar el servidor local (Settings → Local Server → Start Server)
+4. Configurar `.env`:
+   ```env
+   LOCAL_LLM_BASE_URL=http://localhost:1234/v1
+   LOCAL_LLM_MODEL=nvidia/nemotron-3-nano-4b
+   LLM_PROVIDER_PRIORITY=local
+   ```
 
 ### Usar con Ollama (local)
 
@@ -149,6 +179,9 @@ curl -X POST "http://localhost:8000/documents/upload" \
 # Listar documentos
 curl "http://localhost:8000/documents"
 
+# Eliminar documento
+curl -X DELETE "http://localhost:8000/documents/{doc_id}"
+
 # Hacer pregunta
 curl -X POST "http://localhost:8000/chat" \
   -H "Content-Type: application/json" \
@@ -167,13 +200,45 @@ curl "http://localhost:8000/health"
 
 Visita `http://localhost:8000/docs` para la documentación Swagger UI.
 
+### Logs del RAG
+
+El sistema registra información detallada del contexto RAG en los logs:
+
+```
+============================================================
+[RAG] NUEVA PREGUNTA: ¿Quién es el CEO de Cyberdyne?
+------------------------------------------------------------
+[RAG] CONTEXT: 2 chunks recuperados
+------------------------------------------------------------
+[RAG]   [1] Fuente: manual_cyberdyne.txt (chunk 1)
+[RAG]       Score: 0.5285
+[RAG]       Texto completo:
+[RAG]         ogotá (20 empleados).
+[RAG]         2. JERARQUÍA ORGANIZACIONAL
+[RAG]         La dirección ejecutiva está a cargo de Alejandro Vega...
+------------------------------------------------------------
+[RAG] Proveedor usado: openai
+[RAG] Respuesta completa:
+[RAG]   El CEO de Cyberdyne Systems es Alejandro Vega.
+============================================================
+```
+
+Para ver los logs:
+```bash
+# Docker
+docker compose logs -f
+
+# Desarrollo
+uv run fastapi dev app/main.py  # Los logs aparecen en consola
+```
+
 ## Evaluación del RAG
 
 El sistema incluye evaluación automatizada del retrieval:
 
 ```bash
 # Ejecutar evaluación
-uv run python -m evaluation.rag_evaluator
+uv run python -m evaluation
 ```
 
 ### Métricas
@@ -219,7 +284,7 @@ prueba_tecnica_ai_ks2/
 │   │   ├── embeddings.py          # OpenAI → local fallback
 │   │   ├── vector_store.py        # ChromaDB integration
 │   │   ├── llm_service.py         # Multi-provider con fallback
-│   │   └── rag_pipeline.py        # RAG orchestration
+│   │   └── rag_pipeline.py        # RAG orchestration, logging
 │   ├── routers/
 │   │   ├── documents.py           # /documents endpoints
 │   │   └── chat.py                # /chat endpoint
@@ -227,14 +292,64 @@ prueba_tecnica_ai_ks2/
 │   │   └── error_handler.py       # Error handling, rate limiting
 │   └── utils/
 │       └── text_processing.py     # Text utilities
-├── tests/                         # Test suite
+├── tests/                         # Test suite (11 tests)
 ├── evaluation/                    # RAG evaluation
 │   ├── test_cases.json            # Test questions
-│   └── rag_evaluator.py           # Evaluation logic
+│   ├── rag_evaluator.py           # Evaluation logic
+│   └── __main__.py                # Entry point
+├── data/
+│   └── chroma/                    # ChromaDB persistence (bind mount)
+├── uploads/                       # Uploaded documents (bind mount)
 ├── Dockerfile
 ├── docker-compose.yml
 ├── pyproject.toml
-└── .env.example
+├── uv.lock
+├── .env
+├── .env.example
+├── .gitignore
+└── README.md
+```
+
+## Docker
+
+### docker-compose.yml
+
+```yaml
+services:
+  app:
+    build: .
+    network_mode: host
+    env_file:
+      - .env
+    volumes:
+      - ./data/chroma:/app/data/chroma
+      - ./uploads:/app/uploads
+    restart: unless-stopped
+```
+
+- **network_mode: host**: El container comparte la red del host, así `localhost` funciona igual
+- **env_file**: Lee variables directamente del archivo `.env`
+- **volumes**: Bind mounts para persistir datos en el host
+
+### Persistencia de Datos
+
+- `./data/chroma/`: Base de datos ChromaDB (vectores y embeddings)
+- `./uploads/`: Documentos subidos
+
+### Comandos Docker
+
+```bash
+# Levantar
+docker compose up --build -d
+
+# Ver logs
+docker compose logs -f
+
+# Detener
+docker compose down
+
+# Reconstruir después de cambios
+docker compose down && docker compose up --build -d
 ```
 
 ## Seguridad
@@ -243,6 +358,7 @@ prueba_tecnica_ai_ks2/
 - **Input Validation**: Pydantic models, file type checking
 - **Rate Limiting**: 100 requests/minuto por IP (configurable)
 - **File Upload**: Límite de tamaño, validación de tipo
+- **env_file**: Secrets no expuestos en docker-compose.yml
 
 ## Qué Mejoraría con Más Tiempo
 
@@ -255,6 +371,7 @@ prueba_tecnica_ai_ks2/
 7. **CI/CD**: GitHub Actions para tests y deploy
 8. **MCP Server**: Exponer funcionalidad como MCP skill
 9. **Threat Model**: Mitigación de prompt injection avanzada
+10. **Prompt Engineering**: Mejorar system prompt para modelos pequeños
 
 ## License
 
